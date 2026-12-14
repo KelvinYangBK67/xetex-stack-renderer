@@ -1,4 +1,4 @@
-"""Native EHFC parser producing XSR's immutable EgyptianNode tree.
+"""Native EHFC and Polish parsers producing XSR's immutable EgyptianNode tree.
 
 Unicode 18 chapter 11.4.2 defines precedence: insertion, overlay,
 horizontal join, vertical join. Segment controls group recursively; adjacent
@@ -24,11 +24,11 @@ WALL_END = frozenset((0x13287,0x13289))
 ENDPOINTS = PLAIN_START | PLAIN_END | WALL_START | WALL_END
 
 class EgyptianParseError(XSRError):
-    def __init__(self, text: str, detail: str, offset: int | None = None):
+    def __init__(self, text: str, detail: str, offset: int | None = None, notation='EHFC'):
         self.text, self.detail, self.offset = text, detail, offset
         cps = ' '.join(f'U+{ord(c):05X}' for c in text)
         where = '' if offset is None else f' at character {offset + 1}'
-        super().__init__('XSR-PARSE', f'Egyptian EHFC parse error{where} [{cps}]: {detail}')
+        super().__init__('XSR-PARSE', f'Egyptian {notation} parse error{where} [{cps}]: {detail}')
 
 def _sign(cp):
     return cp is not None and (0x13000 <= cp <= 0x1342F or 0x13460 <= cp <= 0x143FF)
@@ -37,6 +37,8 @@ def _group(kind, nodes):
     return nodes[0] if len(nodes) == 1 else EgyptianNode(kind, tuple(nodes))
 
 class _Reader:
+    notation = 'EHFC'
+
     def __init__(self, text):
         self.text, self.chars, self.pos = text, tuple(map(ord,text)), 0
 
@@ -51,15 +53,15 @@ class _Reader:
         return cp
 
     def fail(self, detail):
-        raise EgyptianParseError(self.text, detail, self.pos)
+        raise EgyptianParseError(self.text, detail, self.pos, self.notation)
 
     def sequence(self, stop=frozenset()):
         out = []
         while self.peek() is not None and self.peek() not in stop:
-            out.append(self.vertical())
+            out.append(self.expression())
         return out
 
-    def vertical(self):
+    def expression(self):
         parts = [self.horizontal()]
         while self.peek() == V:
             self.take()
@@ -183,15 +185,54 @@ class _Reader:
                             endpoint_damage=(opening_damage,closing_damage),
                             endpoint_codepoints=(opening,closing))
 
+# Delimited enclosures share endpoint rules, but recurse via expression()
+# on this same reader. Segment delimiters and implicit joins are EHFC only.
+PREFIX_ARITY = {op: 2 for op in (H, V, O, *INSERT)}
+
+
+class _PolishReader(_Reader):
+    notation = 'Polish'
+
+    def expression(self):
+        op = self.peek()
+        if op in (SB, SE):
+            self.fail('EHFC segment delimiters are invalid in Polish notation')
+        if op not in PREFIX_ARITY:
+            return self.primary()
+
+        start = self.pos
+        self.take()
+        operands = []
+        for index in range(PREFIX_ARITY[op]):
+            if self.peek() in (None, CLOSE, END_WALL):
+                self.fail(f'U+{op:05X} at character {start+1} missing operand {index+1} '
+                          '(boundary without a preceding complete operand pair)')
+            operands.append(self.expression())
+        left, right = operands
+        if op in (H, V):
+            return EgyptianNode('horizontal' if op == H else 'vertical', (left, right))
+        if op == O:
+            return EgyptianNode('overlay', (EgyptianNode('horizontal', (left,)),
+                                            EgyptianNode('vertical', (right,))))
+        slot = INSERT[op]
+        if left.kind == 'sign':
+            return EgyptianNode('insertion', (left, right), slots=(slot,))
+        if left.kind != 'insertion':
+            self.fail('insertion requires a sign core')
+        if slot in left.slots:
+            self.fail(f'duplicate {slot} insertion')
+        return EgyptianNode('insertion', left.children + (right,), slots=left.slots + (slot,))
+
+
 class EgyptianParser:
     parser_version = PARSER_VERSION
 
     def parse(self, text: str) -> ParsedEgyptianRun:
-        reader = _Reader(text)
+        reader = (_PolishReader if text and ord(text[0]) in PREFIX_ARITY else _Reader)(text)
         parts, spans = [], []
         while reader.peek() is not None:
             start = reader.pos
-            parts.append(reader.vertical())
+            parts.append(reader.expression())
             spans.append(text[start:reader.pos])
         if not parts: raise EgyptianParseError(text,'empty Egyptian run')
         return ParsedEgyptianRun(text,self.parser_version,

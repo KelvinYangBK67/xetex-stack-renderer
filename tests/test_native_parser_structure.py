@@ -134,3 +134,36 @@ def test_unregistered_rotation_and_no_mirror():
         nodes(A,0xFE00)
     with pytest.raises(ValueError,match='XSR-NO-MIRROR'):
         nodes(0x130BB,0x13440)
+
+
+@pytest.mark.parametrize('prefix,infix', [
+    ((H,A,B), (A,H,B)), ((V,A,B), (A,V,B)),
+    ((V,H,A,B,C), (A,H,B,V,C)), ((H,A,V,B,C), (A,H,SB,B,V,C,SE)),
+    ((O,A,B), (A,O,B)), ((0x13433,0x13432,A,B,C), (A,0x13432,B,0x13433,C)),
+    ((H,ENC_START,V,A,B,0x1343D,C), (ENC_START,A,V,B,0x1343D,H,C)),
+    ((H,0x13012,0xFE03,0x13440,0x13455,B), (0x13012,0xFE03,0x13440,0x13455,H,B)),
+    ((V,0x13441,0x13443,0xFE00), (0x13441,V,0x13443,0xFE00)),
+    *(( (op,A,B), (A,op,B) ) for op in (0x13432,0x13433,0x13434,0x13435,0x13439,0x1343A,0x1343B)),
+])
+def test_polish_equivalent_tree(prefix, infix):
+    assert nodes(*prefix) == nodes(*infix)
+
+
+@pytest.mark.parametrize('bad', [
+    (H,), (H,A), (H,A,SB,B,V,C,SE), (V,H,A,B), (H,A,B,SE),
+    (H,A,B,C,V,D), (H,A,B,ENC_START,A,V,B,0x1343D),
+    (H,A,B,SB,A,SE), (0x13432,H,A,B,C), (0x13432,0x13432,A,B,C),
+])
+def test_polish_no_fallback(bad):
+    with pytest.raises(EgyptianParseError, match='Polish parse error at character'):
+        nodes(*bad)
+
+
+def test_sequence_grammar(font):
+    parser = EgyptianParser()
+    prefix = chars(V,H,A,B,C)
+    assert parser.layout(prefix,font) == parser.layout(chars(A,H,B,V,C),font)
+    spans = (prefix, chars(A), chars(H,B,C))
+    assert parser.parse(''.join(spans)).quadrat_texts == spans
+    with pytest.raises(EgyptianParseError, match='EHFC'):
+        nodes(A,H,B,C,H,V,A,B)

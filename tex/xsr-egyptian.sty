@@ -26,7 +26,7 @@
 % Explicit Egyptian context preserves ordinary punctuation catcodes everywhere.
 % Nested literal braces in this argument represent editorial braces.
 \NewDocumentCommand \xsrEgyptianText {m}
-  {\exp_args:Nnx \xsr_dispatch_run:nn{egyptian}{\tl_to_str:n{#1}}}
+  {\exp_args:Nnx \xsr_dispatch_run:nn{egyptian}{\exp_args:Ne \tl_to_str:n {#1}}}
 \TeXXeTstate=1\relax
 \NewDocumentCommand \xsrEgyptianFlow {m m}
   {\mode_leave_vertical:\str_if_eq:nnTF{#1}{rtl}{\beginR #2\endR}{#2}}
