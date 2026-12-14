@@ -29,12 +29,39 @@
 \msg_new:nnn{xsr-inline}{geometry}{[XSR-INLINE-GEOMETRY]~Scale~must~be~a~finite~positive~number.}
 \msg_new:nnn{xsr-inline}{missing}{[XSR-ASSET-MISSING]~Registered~asset~file~is~missing.}
 \msg_new:nnn{xsr-inline}{stale}{[XSR-STALE]~Glyph~asset~changed;~regenerate~the~response.}
+% The right glyph owns the boundary. A nonbreaking sentinel followed by
+% a zero kern keeps ordinary following space breakable. Never peek through
+% spaces, punctuation, explicit penalties or a surrounding box.
+\bool_new:N \l_xsr_inline_breakable_bool
+\NewDocumentCommand \GlyphSetup {m}{\keys_set:nn{xsr/flow}{#1}}
+\keys_define:nn{xsr/flow}
+  {breakable .bool_set:N = \l_xsr_inline_breakable_bool}
+\cs_new_protected:Npn \xsr_inline_flow:n #1
+  {
+    \mode_leave_vertical:
+    \int_compare:nNnT{\tex_lastnodetype:D}={12}
+      {
+        \dim_compare:nNnT{\tex_lastkern:D}={0pt}
+          {
+            \tex_unkern:D
+            \int_compare:nNnTF{\tex_lastpenalty:D}={314159}
+              {
+                \tex_unpenalty:D
+                \bool_if:NT \l_xsr_inline_breakable_bool {\penalty0\relax}
+              }
+              {\kern0pt}
+          }
+      }
+    #1
+    \penalty314159\kern0pt\relax
+  }
 \keys_define:nn{xsr/inline}
   {scale .code:n = {
     \regex_match:nnF{\A[+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?\Z}{#1}
       {\msg_fatal:nn{xsr-inline}{geometry}}
     \fp_set:Nn\l_xsr_inline_scale_fp{#1}
     \fp_compare:nF{0 < \l_xsr_inline_scale_fp < inf}{\msg_fatal:nn{xsr-inline}{geometry}}},
+   breakable .bool_set:N = \l_xsr_inline_breakable_bool,
    raise .dim_set:N = \l_xsr_inline_raise_dim}
 % Internal host seam: an ideographic advance and its baseline-relative center.
 % Prefer current-font U+3000 advance and U+56FD center. With no ideographs,
@@ -113,7 +140,7 @@
    \keys_set:nn{xsr/inline}{#1}
    \tl_set:Nx\l_tmpa_tl{\tl_to_str:n{#2}}
    \prop_get:NVNTF\g_xsr_glyph_files_prop\l_tmpa_tl\l_tmpb_tl
-    {\exp_args:NV\xsr_inline_asset:n\l_tmpb_tl}
+    {\xsr_inline_flow:n{\exp_args:NV\xsr_inline_asset:n\l_tmpb_tl}}
     {\msg_fatal:nnn{xsr-inline}{unknown}{#2}}
    \group_end:}
 \cs_new_protected:Npn\xsr_inline_asset:n #1
