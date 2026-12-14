@@ -217,3 +217,29 @@ def test_l3regex_scale_accepts_exponents_without_range_warning(tmp_path,scale):
         r'\GlyphRegister{test}{glyph.png}')
     assert 'Invalid end-point for range' not in output
     assert 'LaTeX Error' not in output
+
+
+@pytest.mark.parametrize('mode', ['shell', 'preprocess'])
+@pytest.mark.parametrize('ext', ['png', 'svg'])
+def test_adjacent_flow_pdf(tmp_path, mode, ext):
+    path = make_asset(tmp_path / ('flow.'+ext))
+    glyph = r'\Glyph{a}'
+    setup = r'\GlyphRegister{a}{flow.'+ext+r'}\GlyphSetup{breakable=true}'
+    body = (r'\raggedright\parindent=0pt\hsize=22pt ' + glyph*4 +
+            r'\par{\GlyphSetup{breakable=false}' + glyph*4 + r'\par}' +
+            glyph*2 + r'\Glyph[breakable=false]{a}\par' +
+            r'\mbox{' + glyph*4 + r'}\par A ' + glyph + '.)')
+    compile_document(tmp_path, body, setup, mode=mode, prepare=mode=='preprocess')
+    advance = layout_inline(resolve_asset(path), IdeographicCell(10,5)).advance*72/72.27
+    with fitz.open(tmp_path/'vector.pdf') as pdf:
+        page = pdf[0]
+        boxes = ([fitz.Rect(i['bbox']) for i in page.get_image_info()] if ext=='png'
+                 else [d['rect'] for d in page.get_drawings()])
+        rows = {}
+        for box in boxes:
+            rows.setdefault(round(box.y0,1), []).append(box.x0)
+        assert list(map(len, rows.values())) == [2,2,4,1,2,4,1]
+        for row in rows.values():
+            for x,y in zip(row,row[1:]):
+                assert y-x == pytest.approx(advance, abs=.03)
+        assert '.)' in page.get_text()

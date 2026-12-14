@@ -484,3 +484,15 @@ def test_unicode_semantic_errors_reach_tex(tmp_path,sequence,code):
     assert result.returncode!=0
     assert code in result.stdout
     assert 'Traceback' not in result.stdout
+
+
+@pytest.mark.skipif(shutil.which('xelatex') is None, reason='XeLaTeX unavailable')
+def test_explicit_polish_expands_one_sequence(tmp_path):
+    result = run_xelatex(tmp_path, r'\def\pair{' + H+A+B + r'}\xsrEgyptianText{'+V+r'\pair'+C+'}')
+    assert_real_layout(result, 3)
+
+
+@pytest.mark.skipif(shutil.which('xelatex') is None, reason='XeLaTeX unavailable')
+def test_polish_mixed_tail_cannot_restart_detector(tmp_path):
+    result = run_xelatex(tmp_path, 'Latin(' + H+A+B+C+V+A + ')')
+    assert result.returncode != 0 and 'XSR-PARSE' in result.stdout, result.stdout

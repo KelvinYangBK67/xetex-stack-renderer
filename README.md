@@ -1,6 +1,6 @@
 # xetex-stack-renderer
 
-XSR **1.4** is a Unicode-driven stack renderer for XeTeX/XeLaTeX. Its generic
+XSR **1.6** is a Unicode-driven stack renderer for XeTeX/XeLaTeX. Its generic
 frontend dispatches complete script runs to registered backends. Egyptian
 Hieroglyphs and Khitan Small Script have independent font-backed backends.
 Registered SVG/PNG/JPEG/PDF assets, direct SVG and optional external providers
@@ -137,6 +137,21 @@ aspect-preservation switch are unsupported. Font size, scale and raise are
 resolved at each TeX use, so repeated occurrences share a source response even
 at different sizes. Source-content changes invalidate the cached identity.
 
+### Flow between registered glyphs
+
+`\GlyphSetup{breakable=true}` enables wrapping in the current TeX group
+(or throughout the document in the preamble). The default is false to
+preserve specimen runs. The right glyph can override its incoming boundary
+with `\Glyph[breakable=false]{b}` or `breakable=true`. Only adjacent calls
+gain a zero-width penalty. Spaces, explicit penalties, punctuation and outer
+boxes retain their TeX behavior. No flow option enters a render digest.
+
+```tex
+\GlyphSetup{breakable=true}
+\Glyph{bs-042}\Glyph{sign-v}\Glyph{bs-042}
+{\GlyphSetup{breakable=false}\Glyph{bs-042}\Glyph{sign-v}}
+```
+
 ### Shared pipeline and Python primitives
 
 Manual files, direct SVG and provider-produced SVG converge at `VisualAsset`
@@ -218,7 +233,10 @@ LaTeX `svg` package, intermediate image/PDF or invented Unicode/PUA mapping.
 
 ### Restricted SVG contract
 
-Supported UTF-8 SVG elements are `svg`, nested `g`, and `path` only. A rectangle
+The geometry whitelist is `svg`, nested `g` and `path`. The outer SVG
+may carry `role` and `aria-label`. These three element types may contain
+plain-text `title` and `desc` children with optional `id`. Metadata is never
+rendered or copied into the PDF. Nested markup and other attributes fail. A rectangle
 must be written as a path; the `rect` element is intentionally unsupported.
 
 - Container: positive numeric/px `width` and `height`; arbitrary positive
@@ -431,6 +449,35 @@ the [Unicode 18 names list for U+18B00..U+18CFF](https://www.unicode.org/Public/
 and the [Khitan cluster proposal figures](https://www.unicode.org/L2/L2018/18121r-n4943-khitan-cluster.pdf).
 The Unicode chapter defines U+16FE4 as the Type B marker; earlier
 proposal examples using CGJ do not describe the current encoded syntax.
+
+## Egyptian input in XSR 1.6
+
+One complete contiguous Egyptian run, one `\xsrEgyptianText{...}` argument
+or one Python `parse(text)` call selects **one grammar**. A leading binary
+operator selects Polish. A sign, blank, lost sign, editorial bracket or
+opening delimiter starts EHFC. Other starts are invalid. Ordinary spaces
+and punctuation end automatic runs. Use a complete expanded argument for
+macro-built input with shell or collect/batch. Literal preprocessing cannot
+expand TeX. Never mix grammars, even across quadrats or inside enclosures.
+
+```tex
+% V(H(A,B),C) in EHFC and Polish respectively
+𓀀𓐱𓁐𓐰𓅓
+𓐰𓐱𓀀𓁐𓅓
+```
+
+Polish reads one or more expressions. Each expression is a primary or an
+operator followed by exactly two expressions. U+13430 / 13431 are vertical /
+horizontal, 13436 overlays, and 13432–13435 / 13439–1343B insert the second
+operand into a sign or existing insertion with a free slot. Repeated joins
+express a binary tree. Extra complete expressions are additional quadrats.
+Segment controls 13437/13438 and implicit editorial joins belong to EHFC.
+Enclosures 1343C/1343D and 1343E/1343F retain paired delimiters and optional
+endpoints because their contents have variable length. Inside Polish runs
+they contain Polish expressions exclusively. Signs retain their postfix
+variation selector, mirror and damage in that order. Blank and lost signs
+remain atoms with FE00 permitted for continuous loss. The same layout
+engine receives both trees. PDF ActualText uses each original quadrat span.
 
 ## EHFC support
 

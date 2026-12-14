@@ -63,3 +63,17 @@ def test_khsf_and_zwsp_pdf_extraction(tmp_path):
     actual = subprocess.check_output(["pdftotext", "-raw", str(pdf), "-"],
                                      encoding="utf-8")
     assert actual.count(source) == 1, repr(actual)
+
+
+@pytest.mark.skipif(not shutil.which("xelatex") or not shutil.which("pdftotext"),
+                    reason="XeLaTeX and Poppler required")
+@pytest.mark.parametrize("prepare", [False, True])
+def test_polish_pdf_extraction(tmp_path, prepare):
+    from test_tex_integration import run_xelatex
+    first = EHFC_V + EHFC_H + EG_A + EG_B + EG_A
+    second = EHFC_H + EG_B + EG_A
+    result = run_xelatex(tmp_path, "Before(" + first + second + ")after", prepare=prepare)
+    assert result.returncode == 0, result.stdout
+    actual = subprocess.check_output(
+        ["pdftotext", "-raw", str(tmp_path / "integration.pdf"), "-"], encoding="utf-8")
+    assert "Before(" + first + second + ")after" in "".join(actual.split())

@@ -99,3 +99,21 @@ def test_large_design_units_are_normalized_before_tex():
     glyph = svg('M1000000 2000000H1200000V2200000H1000000Z', root='viewBox="1000000 2000000 200000 200000"')
     assert glyph.bounds == pytest.approx((0,0,1,1))
     assert glyph.paths[0].commands[0].points == ((0,1),)
+
+
+def test_accessibility_metadata_is_geometry_neutral():
+    plain = svg("M0 0H100V100Z")
+    labelled = import_svg('<svg viewBox="0 0 200 200" role="img" aria-label="Chu numeral">'
+                          '<title>One</title><g><desc>Text</desc>'
+                          '<path d="M0 0H100V100Z"><title id="name">One</title></path></g></svg>')
+    assert labelled == plain
+
+
+@pytest.mark.parametrize("body", [
+    '<title><script/></title>', '<desc href="https://example.com"/>',
+    '<title onclick="x"/>', '<desc><image/></desc>', '<title/>stray',
+    '<path d="M0 0"><g/></path>', '<g role="img"/>', '<desc><path d="M0 0"/></desc>',
+])
+def test_metadata_rejects_nonliteral_content(body):
+    with pytest.raises(XSRError, match="XSR-SVG-INVALID"):
+        import_svg('<svg viewBox="0 0 1 1"><path d="M0 0H1V1Z"/>'+body+'</svg>')

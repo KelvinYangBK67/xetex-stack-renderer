@@ -201,7 +201,7 @@ def import_svg(data):
         name = tag(element)
         allowed = {'transform', 'fill', 'stroke', 'stroke-width', 'id'}
         if element is root:
-            allowed |= {'width', 'height', 'viewBox', 'version'}
+            allowed |= {'width', 'height', 'viewBox', 'version', 'role', 'aria-label'}
         elif name == 'path':
             allowed |= {'d'}
         elif name != 'g':
@@ -221,15 +221,19 @@ def import_svg(data):
         if any(not math.isfinite(v) or abs(v) > 1e9 for v in transform):
             fail('excessive transform')
         if name == 'path':
-            if len(element):
-                fail('path cannot have children')
             commands = tuple(VectorCommand(command.operation, tuple(normal.transformPoint(point)
                             for point in command.points))
                              for command in path_commands(element.get('d', '')))
             paths.append(VectorPath(commands, transform.transform(normal.inverse()),
                                     style['fill'] != 'none', style['stroke'] != 'none', stroke[0]/height))
         for child in element:
-            visit(child, transform, style, depth+1)
+            if tag(child) in ('title', 'desc'):
+                if len(child) or set(child.attrib) - {'id'} or (child.tail or '').strip():
+                    fail('SVG title and desc require plain text and optional id only')
+            elif name == 'path':
+                fail('path cannot have graphical children')
+            else:
+                visit(child, transform, style, depth+1)
 
     visit(root, normal, appearance)
     return ExternalVectorGlyph(width, height, width/height, 1., 0., path_bounds(paths), tuple(paths))

@@ -58,8 +58,10 @@ def prepare_vectors(sources, workdir, bundle, renderer, responses):
                     if not option.strip():
                         continue
                     key, separator, setting = option.partition('=')
-                    if key.strip() not in ('scale','raise') or not separator or not setting.strip():
-                        raise XSRError('XSR-INLINE-OPTION', 'only scale and raise are supported')
+                    if key.strip() not in ('scale','raise','breakable') or not separator or not setting.strip():
+                        raise XSRError('XSR-INLINE-OPTION', 'only scale, raise and breakable are supported')
+                    if key.strip() == 'breakable' and setting.strip() not in ('true', 'false'):
+                        raise XSRError('XSR-INLINE-OPTION', 'breakable requires true or false')
                     if key.strip() == 'scale':
                         try:
                             if not re.fullmatch(r'[+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?', setting.strip()):
